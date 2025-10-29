@@ -1,4 +1,4 @@
-package ma.emsi.moughit.tp0moughit.jsf;
+package ma.emsi.moughit.tp1moughit.jsf;
 import jakarta.faces.application.FacesMessage;
 import jakarta.faces.context.FacesContext;
 import jakarta.faces.model.SelectItem;
@@ -10,8 +10,10 @@ import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
-import java.util.Locale;
 import java.util.stream.Collectors;
+import ma.emsi.moughit.tp1moughit.llm.JsonUtilPourGemini;
+import ma.emsi.moughit.tp1moughit.llm.LlmInteraction;
+import ma.emsi.moughit.tp1moughit.llm.RequeteException;
 
 /**
  * Backing bean pour la page JSF index.xhtml.
@@ -52,6 +54,30 @@ public class Bb implements Serializable {
      * La conversation depuis le début.
      */
     private StringBuilder conversation = new StringBuilder();
+
+    private String texteRequeteJson;
+    private String texteReponseJson;
+
+    @Inject
+    private JsonUtilPourGemini jsonUtil;
+
+
+
+    private boolean debug = false;
+
+    public boolean isDebug() {
+
+        return debug;
+    }
+    public void toggleDebug() {
+
+
+
+        this.setDebug(!isDebug());
+    }
+    public void setDebug(boolean debug) {
+        this.debug = debug;
+    }
 
     /**
      * Contexte JSF. Utilisé pour qu'un message d'erreur s'affiche dans le formulaire.
@@ -114,50 +140,39 @@ public class Bb implements Serializable {
      *
      * @return null pour rester sur la même page.
      */
-    public String envoyer() {    if (question == null || question.isBlank()) {        FacesMessage message = new FacesMessage(FacesMessage.SEVERITY_ERROR,                "Texte question vide", "Il manque le texte de la question");
-        facesContext.addMessage(null, message);
-        return null;
-    }
-
-    String trimmedQuestion = question.trim();
-
-    // On essaie de détecter si ce sont des nombres
-    String[] tokens = trimmedQuestion.split("\\s+");
-    boolean allNumbers = true;
-    for (String t : tokens) {
-        try {
-            Integer.parseInt(t);
-        } catch (NumberFormatException e) {
-            allNumbers = false;
-            break;
+    public String envoyer() {
+        if (question == null || question.isBlank()) {
+            FacesMessage message = new FacesMessage(FacesMessage.SEVERITY_ERROR,
+                    "Texte question vide", "Il manque le texte de la question");
+            facesContext.addMessage(null, message);
+            return null;
         }
+
+        jsonUtil.setSystemRole(roleSysteme);
+
+        try {
+            LlmInteraction interaction = jsonUtil.envoyerRequete(question);
+            this.reponse = interaction.reponseExtraite();
+            this.texteRequeteJson = interaction.questionJson();
+            this.texteReponseJson = interaction.reponseJson();
+        } catch (RequeteException e) {
+            FacesMessage message =
+                    new FacesMessage(FacesMessage.SEVERITY_ERROR,
+                            "Problème de connexion avec l'API du LLM",
+                            "Problème de connexion avec l'API du LLM" + e.getMessage());
+            facesContext.addMessage(null, message);
+        }
+
+        // Mise à jour de la conversation
+        afficherConversation();
+
+        // Une fois qu’on a envoyé la question, on bloque le rôle système si c’est le premier message
+        if (this.conversation.toString().split("== User:").length <= 2) { // Correction de la condition
+            this.roleSystemeChangeable = false;
+        }
+
+        return null; // reste sur la même page
     }
-
-    if (allNumbers) {
-        // Tri numérique
-        List<Integer> numbers = Arrays.stream(tokens)
-                                      .map(Integer::parseInt)
-                                      .sorted()
-                                      .collect(Collectors.toList());
-        this.reponse = "Moughit's sorted numbers: " + numbers.stream()
-                                                              .map(String::valueOf)
-                                                              .collect(Collectors.joining(" "));
-    } else {
-        // Tri alphabétique par mots
-        Arrays.sort(tokens, String.CASE_INSENSITIVE_ORDER); // Tri sans tenir compte des majuscules
-        this.reponse = "Moughit's sorted words: " + String.join(" ", tokens);
-    }
-
-    // Mise à jour de la conversation
-    afficherConversation();
-
-    // Une fois qu’on a envoyé la question, on bloque le rôle système si c’est le premier message
-    if (this.conversation.toString().split("== User:").length <= 2) { // Correction de la condition
-        this.roleSystemeChangeable = false;
-    }
-
-    return null; // reste sur la même page
-}
 
     /**
      * Pour un nouveau chat.
@@ -208,6 +223,14 @@ public class Bb implements Serializable {
         }
 
         return this.listeRolesSysteme;
+    }
+
+    public String getTexteRequeteJson() {
+        return texteRequeteJson;
+    }
+
+    public String getTexteReponseJson() {
+        return texteReponseJson;
     }
 
 }
