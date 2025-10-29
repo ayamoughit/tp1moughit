@@ -220,6 +220,14 @@ public class Bb implements Serializable {
                     are you tell them the average price of a meal.
                     """;
             this.listeRolesSysteme.add(new SelectItem(role, "Guide touristique"));
+
+            role = """
+                    Spécialisé dans les recherches locales : restaurants, cafés, hôtels, lieux touristiques, etc.
+                    🪄 Exemples :
+
+                    •“Trouve-moi un restaurant italien à Casablanca.”
+                    •“Y a-t-il un hôtel proche des cascades d’Akchour ?”""";
+            this.listeRolesSysteme.add(new SelectItem(role, "Recherche locale"));
         }
 
         return this.listeRolesSysteme;
